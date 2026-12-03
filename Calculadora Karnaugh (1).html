@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora Karnaugh</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday study tool, precise like a lab datasheet
+   IDEA the Gray-coded K-map from an engineering notebook, loops drawn in coloured marker
+   PICTURE the live map itself, large, with coloured loops matching each term of the result
+   COLOUR white paper, near-black ink, electric blue accent, a marker set for groups
+   TYPE IBM Plex Sans + IBM Plex Mono for bits and indices
+   LAYOUT inputs column left, map + result right; on phone stacked inputs, map, result */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1218);--ink:light-dark(#11141a,#e9ecf2);--mut:light-dark(#5b6270,#9aa3b2);--line:light-dark(#d9dde5,#2a303b);--soft:light-dark(#f3f5f9,#171b23);--acc:light-dark(#1f4bff,#7f9bff);--cell:light-dark(#ffffff,#141821);--one:light-dark(#11141a,#ffffff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+header{padding:28px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 24px;max-width:1320px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:700}
+header p{margin:6px 0 0;color:var(--mut);max-width:60ch}
+.top-actions{display:flex;gap:8px;flex-wrap:wrap}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:24px;padding:16px max(4vw,16px) 48px;max-width:1320px;margin:0 auto}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--bg)}
+.panel+.panel{margin-top:16px}
+h2{font-size:17px;margin:0 0 12px;font-weight:600}
+label.l{display:block;font-size:14px;color:var(--mut);margin:12px 0 6px}
+input[type=text],textarea{width:100%;font:16px "IBM Plex Mono",monospace;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--cell);color:var(--ink)}
+textarea{resize:vertical;min-height:64px}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--soft);font-size:15px}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;max-width:100%}
+.seg button{border:0;background:transparent;min-width:44px;min-height:40px;padding:6px 10px;font-weight:500}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.row>div{flex:1 1 140px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-4px 0 14px;overflow-x:auto}
+.tabs button{flex:none;border:0;background:none;padding:10px 10px;font-size:15px;border-bottom:2px solid transparent;white-space:nowrap;color:var(--mut)}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc);font-weight:600}
+.hint{font-size:14px;color:var(--mut);margin:8px 0 0}
+.err{font-size:14px;color:#d4183d;margin:8px 0 0;min-height:1.2em}
+.tt{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.tt table{border-collapse:collapse;width:100%;font:14px "IBM Plex Mono",monospace;text-align:center}
+.tt th{position:sticky;top:0;background:var(--soft);padding:6px 4px;font-weight:600;border-bottom:1px solid var(--line)}
+.tt td{padding:2px 4px;border-bottom:1px solid var(--line)}
+.tt td.i{color:var(--mut);font-size:13px}
+.tt td.sep,.tt th.sep{border-left:2px solid var(--line)}
+.fv{width:44px;min-height:30px;border:1px solid var(--line);border-radius:6px;background:var(--cell);font:600 14px "IBM Plex Mono",monospace}
+.fv.v1{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fv.v2{color:var(--acc);border-style:dashed;border-color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:var(--soft);font:13px "IBM Plex Mono",monospace;min-height:32px}
+.maphead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.maps{display:flex;flex-wrap:wrap;gap:22px 28px;overflow-x:auto;padding:4px 2px 8px}
+.sub-l{font:600 14px "IBM Plex Mono",monospace;margin:0 0 6px;color:var(--mut)}
+.kmap{position:relative;flex:none}
+.kmap .h{position:absolute;display:flex;align-items:center;justify-content:center;font:13px "IBM Plex Mono",monospace;color:var(--mut)}
+.kmap .corner{position:absolute;left:0;top:0;background:linear-gradient(to top right,transparent calc(50% - .5px),var(--line) 50%,transparent calc(50% + .5px))}
+.kmap .corner span{position:absolute;font:600 13px "IBM Plex Mono",monospace;color:var(--ink)}
+.kmap .corner .rv{left:2px;bottom:1px}.kmap .corner .cv{right:3px;top:0}
+.cell{position:absolute;border:1px solid var(--line);margin:0;background:var(--cell);padding:0;font:600 20px "IBM Plex Mono",monospace;color:var(--one)}
+.cell:hover{background:var(--soft)}
+.cell .ix{position:absolute;z-index:2;left:4px;top:2px;font-size:11px;font-weight:400;color:var(--mut)}
+.cell.v0 b{color:var(--mut);font-weight:400}
+.cell.v2 b{color:var(--acc)}
+.grp{position:absolute;z-index:1;pointer-events:none;border:2.5px solid;border-radius:14px}
+.result{font-size:clamp(22px,2.6vw,30px);line-height:1.6;margin:4px 0 8px;word-break:break-word}
+.result .fn{font-weight:600}
+.term{display:inline-block;padding:0 6px;border-radius:8px;border-bottom:3px solid;margin:2px 0}
+.ov{text-decoration:overline;text-decoration-thickness:2px;text-underline-offset:0}
+.op{color:var(--mut);padding:0 4px}
+.stats{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--mut);font-size:14px;margin:6px 0 14px}
+.canon{font:15px "IBM Plex Mono",monospace;background:var(--soft);border-radius:10px;padding:10px 12px;margin:6px 0;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table.g{border-collapse:collapse;width:100%;font-size:15px}
+table.g th{text-align:left;font-weight:600;color:var(--mut);font-size:13px;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.g td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px}
+.tag{font-size:12px;border:1px solid var(--acc);color:var(--acc);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.warn{font-size:14px;color:#b26a00;margin:6px 0}
+.circ{overflow:auto;max-height:720px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--cell)}
+.circ svg{display:block}
+.cexpr{font-size:15px;margin:0 0 10px;overflow-wrap:anywhere}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:600px){.result{font-size:22px}table.g{font-size:14px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Mapas de Karnaugh</h1>
+    <p>Introduce la tabla de verdad, los mintérminos, los maxtérminos o una expresión cualquiera y obtén el mapa, sus agrupaciones y la función simplificada.</p>
+  </div>
+  <div class="top-actions">
+    <button class="btn" id="bEx">Cargar ejemplo</button>
+    <button class="btn" id="bClr">Limpiar</button>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="panel">
+      <h2>Configuración</h2>
+      <label class="l">Número de variables</label>
+      <div class="seg" id="segN"></div>
+      <div class="row">
+        <div><label class="l" for="iNames">Nombres de las variables</label><input type="text" id="iNames" value="A B C D E G H I" spellcheck="false"></div>
+        <div style="flex:0 1 90px"><label class="l" for="iOut">Salida</label><input type="text" id="iOut" value="F" spellcheck="false"></div>
+      </div>
+      <label class="l">Notación de la negación</label>
+      <div class="seg" id="segNot">
+        <button data-v="ov" aria-pressed="true">A̅</button><button data-v="ap" aria-pressed="false">A'</button><button data-v="ng" aria-pressed="false">¬A</button>
+      </div>
+      <p class="hint">La primera variable es el bit más significativo.</p>
+    </div>
+
+    <div class="panel">
+      <div class="tabs" role="tablist" id="tabs">
+        <button role="tab" data-t="tt" aria-selected="true">Tabla</button>
+        <button role="tab" data-t="min" aria-selected="false">Mintérminos</button>
+        <button role="tab" data-t="max" aria-selected="false">Maxtérminos</button>
+        <button role="tab" data-t="exp" aria-selected="false">Expresión</button>
+      </div>
+      <div data-p="tt">
+        <div class="tt" id="tt"></div>
+        <div class="chips">
+          <button class="chip" data-fill="0">Todo 0</button><button class="chip" data-fill="1">Todo 1</button><button class="chip" data-fill="2">Todo X</button><button class="chip" data-fill="inv">Invertir</button>
+        </div>
+        <p class="hint">Pulsa en la columna de salida para alternar 0 → 1 → X.</p>
+      </div>
+      <div data-p="min" hidden>
+        <label class="l" for="iMin">Mintérminos Σm (salida = 1)</label>
+        <textarea id="iMin" spellcheck="false" placeholder="0, 2, 5-7, 13"></textarea>
+        <label class="l" for="iMinD">Indiferentes d (X)</label>
+        <textarea id="iMinD" spellcheck="false" placeholder="opcional"></textarea>
+        <p class="hint">Separa con comas o espacios; admite rangos como 4-7. El resto vale 0.</p>
+        <p class="err" id="eMin"></p>
+      </div>
+      <div data-p="max" hidden>
+        <label class="l" for="iMax">Maxtérminos ΠM (salida = 0)</label>
+        <textarea id="iMax" spellcheck="false" placeholder="1, 3, 4"></textarea>
+        <label class="l" for="iMaxD">Indiferentes D (X)</label>
+        <textarea id="iMaxD" spellcheck="false" placeholder="opcional"></textarea>
+        <p class="hint">El resto de combinaciones vale 1.</p>
+        <p class="err" id="eMax"></p>
+      </div>
+      <div data-p="exp" hidden>
+        <label class="l" for="iExp">Expresión (estándar o no)</label>
+        <textarea id="iExp" spellcheck="false" placeholder="F = A'B + (C + D)(A ⊕ B)'"></textarea>
+        <p class="err" id="eExp"></p>
+        <p class="hint">NOT: <span class="mono">A' !A ~A</span> · AND: <span class="mono">AB A·B A*B A&amp;B</span> · OR: <span class="mono">+ |</span> · XOR: <span class="mono">^ ⊕</span> · paréntesis y constantes 0/1.</p>
+        <div class="chips" id="exChips"></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="panel">
+      <div class="maphead">
+        <h2 style="margin:0">Mapa</h2>
+        <div class="row" style="gap:10px;align-items:center">
+          <div class="seg" id="segMode"><button data-v="sop" aria-pressed="true">Suma de productos</button><button data-v="pos" aria-pressed="false">Producto de sumas</button></div>
+          <button class="btn" id="bIdx" aria-pressed="true">Índices</button>
+        </div>
+      </div>
+      <div class="maps" id="maps"></div>
+      <p class="hint">Pulsa una celda para alternar 0 → 1 → X. Cada lazo de color es un término de la función.</p>
+    </div>
+
+    <div class="panel">
+      <div class="maphead" style="margin-bottom:4px">
+        <h2 style="margin:0" id="resTitle">Función simplificada</h2>
+        <button class="btn" id="bCopy">Copiar</button>
+      </div>
+      <div class="result" id="res"></div>
+      <div class="stats" id="stats"></div>
+      <div id="warn"></div>
+      <h2 style="margin-top:18px">Agrupaciones</h2>
+      <div class="scroll"><table class="g" id="gt"></table></div>
+      <h2 style="margin-top:20px">Formas canónicas</h2>
+      <div class="canon" id="cSum"></div>
+      <div class="canon" id="cProd"></div>
+    </div>
+    <div class="panel">
+      <div class="maphead">
+        <h2 style="margin:0">Circuito lógico</h2>
+        <div class="row" style="gap:10px;align-items:center">
+          <div class="seg" id="segCirc"><button data-v="andor" aria-pressed="true">AND-OR</button><button data-v="nand" aria-pressed="false">Solo NAND</button><button data-v="orand" aria-pressed="false">OR-AND</button><button data-v="nor" aria-pressed="false">Solo NOR</button></div>
+          <button class="btn" id="bSvg">Copiar SVG</button>
+        </div>
+      </div>
+      <div class="cexpr mono" id="cExpr"></div>
+      <div class="circ" id="circ"></div>
+      <div class="chips" id="cCount"></div>
+      <p class="hint" id="cBub"></p>
+      <p class="hint" id="cHint"></p>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast">Copiado</div>
+<script>{
+// ===== Núcleo lógico: Quine-McCluskey + cobertura mínima + parser =====
+const popcount = x => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
+const gray = i => i ^ (i >> 1);
+const covers = (p, m) => (m & ~p.mask) === p.v;
+
+function primeImplicants(terms) {
+  let cur = new Map();
+  for (const m of terms) cur.set(m + ',0', { v: m, mask: 0 });
+  const primes = [];
+  while (cur.size) {
+    const next = new Map(), used = new Set(), byMask = new Map();
+    for (const [k, t] of cur) { if (!byMask.has(t.mask)) byMask.set(t.mask, []); byMask.get(t.mask).push([k, t]); }
+    for (const [mask, list] of byMask) {
+      const b = [];
+      for (const e of list) { const p = popcount(e[1].v); (b[p] || (b[p] = [])).push(e); }
+      for (let p = 0; p < b.length - 1; p++) {
+        if (!b[p] || !b[p + 1]) continue;
+        for (const [ka, a] of b[p]) for (const [kb, c] of b[p + 1]) {
+          const d = a.v ^ c.v;
+          if ((d & (d - 1)) === 0) {
+            const nk = a.v + ',' + (mask | d);
+            if (!next.has(nk)) next.set(nk, { v: a.v, mask: mask | d });
+            used.add(ka); used.add(kb);
+          }
+        }
+      }
+    }
+    for (const [k, t] of cur) if (!used.has(k)) primes.push(t);
+    cur = next;
+  }
+  return primes;
+}
+
+function minimize(n, targets, dcs) {
+  // targets: minterms a cubrir (1s en SOP, 0s en POS)
+  if (!targets.length) return { primes: [], chosen: [], essential: [], exact: true };
+  let primes = primeImplicants([...targets, ...dcs]).filter(p => targets.some(m => covers(p, m)));
+  const lits = p => n - popcount(p.mask);
+  // orden estable: más grandes primero, luego por valor
+  primes.sort((a, b) => lits(a) - lits(b) || a.v - b.v || a.mask - b.mask);
+  const coverBy = new Map();
+  for (const m of targets) coverBy.set(m, primes.map((p, i) => covers(p, m) ? i : -1).filter(i => i >= 0));
+  const ess = new Set();
+  for (const m of targets) { const l = coverBy.get(m); if (l.length === 1) ess.add(l[0]); }
+  const unc0 = targets.filter(m => !coverBy.get(m).some(i => ess.has(i)));
+  let best = null, bT = Infinity, bL = Infinity, nodes = 0, exact = true;
+  const LIMIT = 40000;
+  const rec = (unc, chosen, T, L) => {
+    if (++nodes > LIMIT) { exact = false; return; }
+    if (!unc.length) { if (T < bT || (T === bT && L < bL)) { bT = T; bL = L; best = chosen.slice(); } return; }
+    let pick = unc[0], opts = coverBy.get(pick);
+    for (const m of unc) { const o = coverBy.get(m); if (o.length < opts.length) { pick = m; opts = o; } }
+    let minL = Infinity; for (const i of opts) minL = Math.min(minL, lits(primes[i]));
+    if (T + 1 > bT || (T + 1 === bT && L + minL >= bL)) return;
+    const sc = opts.map(i => [i, unc.filter(m => covers(primes[i], m)).length])
+      .sort((a, b) => b[1] - a[1] || lits(primes[a[0]]) - lits(primes[b[0]]));
+    for (const [i] of sc) {
+      chosen.push(i);
+      rec(unc.filter(m => !covers(primes[i], m)), chosen, T + 1, L + lits(primes[i]));
+      chosen.pop();
+    }
+  };
+  const e = [...ess];
+  rec(unc0, e.slice(), e.length, e.reduce((s, i) => s + lits(primes[i]), 0));
+  const chosen = best.slice().sort((a, b) => a - b);
+  return { primes, chosen, essential: e, exact };
+}
+
+// Parser de expresiones booleanas -> función evaluable
+function parseExpr(src, names) {
+  let s = src.trim();
+  const eq = s.indexOf('=');
+  if (eq >= 0) s = s.slice(eq + 1);
+  const toks = []; let i = 0;
+  const sorted = names.map((nm, idx) => [nm, idx]).sort((a, b) => b[0].length - a[0].length);
+  while (i < s.length) {
+    const ch = s[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if ("+|".includes(ch)) { toks.push({ t: 'or' }); i++; continue; }
+    if ("*·&.∧".includes(ch)) { toks.push({ t: 'and' }); i++; continue; }
+    if ("^⊕".includes(ch)) { toks.push({ t: 'xor' }); i++; continue; }
+    if ("!~¬".includes(ch)) { toks.push({ t: 'not' }); i++; continue; }
+    if ("'’´`".includes(ch)) { toks.push({ t: 'post' }); i++; continue; }
+    if (ch === '∨') { toks.push({ t: 'or' }); i++; continue; }
+    if (ch === '(') { toks.push({ t: '(' }); i++; continue; }
+    if (ch === ')') { toks.push({ t: ')' }); i++; continue; }
+    if (ch === '0' || ch === '1') { toks.push({ t: 'const', v: +ch }); i++; continue; }
+    let hit = null;
+    for (const [nm, idx] of sorted) {
+      if (s.substr(i, nm.length).toLowerCase() === nm.toLowerCase()) { hit = [nm, idx]; break; }
+    }
+    if (!hit) throw new Error('Símbolo no reconocido: "' + ch + '"');
+    toks.push({ t: 'var', v: hit[1] }); i += hit[0].length;
+  }
+  let p = 0;
+  const peek = () => toks[p];
+  const startsUnary = t => t && (t.t === 'var' || t.t === 'const' || t.t === '(' || t.t === 'not');
+  const parseOr = () => { let l = parseXor(); while (peek() && peek().t === 'or') { p++; const r = parseXor(), a = l; l = x => a(x) | r(x); } return l; };
+  const parseXor = () => { let l = parseAnd(); while (peek() && peek().t === 'xor') { p++; const r = parseAnd(), a = l; l = x => a(x) ^ r(x); } return l; };
+  const parseAnd = () => {
+    let l = parseUnary();
+    while (peek() && (peek().t === 'and' || startsUnary(peek()))) {
+      if (peek().t === 'and') p++;
+      const r = parseUnary(), a = l; l = x => a(x) & r(x);
+    }
+    return l;
+  };
+  const parseUnary = () => {
+    if (peek() && peek().t === 'not') { p++; const f = parseUnary(); return x => 1 - f(x); }
+    let f = parsePrimary();
+    while (peek() && peek().t === 'post') { p++; const g = f; f = x => 1 - g(x); }
+    return f;
+  };
+  const parsePrimary = () => {
+    const t = toks[p++];
+    if (!t) throw new Error('La expresión termina de forma incompleta');
+    if (t.t === 'var') { const k = t.v; return x => x[k]; }
+    if (t.t === 'const') { const v = t.v; return () => v; }
+    if (t.t === '(') { const f = parseOr(); if (!peek() || peek().t !== ')') throw new Error('Falta cerrar un paréntesis'); p++; return f; }
+    throw new Error('Operador fuera de lugar');
+  };
+  if (!toks.length) throw new Error('Expresión vacía');
+  const f = parseOr();
+  if (p < toks.length) throw new Error('Sobra algo al final (¿paréntesis de más?)');
+  return f;
+}
+
+function parseList(txt, max) {
+  const out = new Set(), bad = [];
+  for (const part of txt.split(/[\s,;]+/).filter(Boolean)) {
+    const r = part.match(/^(\d+)(?:-(\d+))?$/);
+    if (!r) { bad.push(part); continue; }
+    const a = +r[1], b = r[2] !== undefined ? +r[2] : a;
+    for (let k = Math.min(a, b); k <= Math.max(a, b); k++) { if (k < max) out.add(k); else bad.push(String(k)); }
+  }
+  return { list: [...out].sort((a, b) => a - b), bad };
+}
+
+if (typeof module !== 'undefined') module.exports = { primeImplicants, minimize, parseExpr, parseList, covers, gray, popcount };
+// ===== Circuito lógico =====
+const CIRC = {
+  andor: { sol: 'sop', g1: 'and', g2: 'or', inv: 'not', label: 'AND-OR' },
+  nand: { sol: 'sop', g1: 'nand', g2: 'nand', inv: 'nand', label: 'Solo NAND' },
+  orand: { sol: 'pos', g1: 'or', g2: 'and', inv: 'not', label: 'OR-AND' },
+  nor: { sol: 'pos', g1: 'nor', g2: 'nor', inv: 'nor', label: 'Solo NOR' }
+};
+const GNAME = { and: 'AND', or: 'OR', nand: 'NAND', nor: 'NOR', not: 'NOT' };
+
+function gPath(t, w, h) {
+  if (t === 'and' || t === 'nand') return `M0 0H${w / 2}A${w / 2} ${h / 2} 0 0 1 ${w / 2} ${h}H0Z`;
+  if (t === 'or' || t === 'nor') return `M0 0Q${w * .6} 0 ${w} ${h / 2}Q${w * .6} ${h} 0 ${h}Q${w * .3} ${h / 2} 0 0Z`;
+  return `M0 0L${w} ${h / 2}L0 ${h}Z`;
+}
+const hasBub = t => t === 'nand' || t === 'nor' || t === 'not';
+const inOff = (t, w, fy) => (t === 'or' || t === 'nor') ? 2 * fy * (1 - fy) * .3 * w : 0;
+function gate(t, x, y, w, h, stroke, C, rot) {
+  const body = `<path d="${gPath(t, w, h)}" fill="${C.bg}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>` +
+    (hasBub(t) ? `<circle cx="${w + 4}" cy="${h / 2}" r="4" fill="${C.bg}" stroke="${stroke}" stroke-width="2"/>` : '');
+  return rot ? `<g transform="translate(${x + h / 2} ${y}) rotate(90)">${body}</g>` : `<g transform="translate(${x} ${y})">${body}</g>`;
+}
+
+const VC = ['#1f4bff', '#e4572e', '#17a35b', '#c026d3', '#d48a00', '#0891b2', '#db2777', '#65a30d'];
+function buildCircuit(kind, C) {
+  const cfg = CIRC[kind], pos = cfg.sol === 'pos', N = names();
+  const { o, z, d } = sets();
+  const r = minimize(S.n, pos ? z : o, d);
+  const terms = r.chosen.map(i => ({ L: lits(r.primes[i], pos) }));
+  const out = S.out.trim() || 'F';
+  if (!terms.length || terms.some(t => !t.L.length)) {
+    const val = !terms.length ? (pos ? 1 : 0) : (pos ? 0 : 1);
+    return { svg: '', bub: 0, total: 0, note: `La función es constante (${out} = ${val}): no necesita puertas, basta con conectar la salida a ${val ? 'nivel alto (Vcc)' : 'masa (GND)'}.`, count: [], expr: '' };
+  }
+  const universal = kind === 'nand' || kind === 'nor';
+  const K = terms.length;
+  terms.forEach(t => {
+    t.src = t.L.map(l => ({ v: N.indexOf(l.name), neg: l.neg }));
+    if (t.src.length === 1 && universal && K > 1) t.src[0].neg = !t.src[0].neg;
+  });
+  const used = [...new Set(terms.flatMap(t => t.src.map(s => s.v)))].sort((a, b) => a - b);
+  const col = v => VC[v % VC.length];
+  const GW = 46, PIN = 20, GAP = 26, TOP = 24;
+  // posiciones de las puertas del primer nivel
+  let y = TOP;
+  terms.forEach(t => { const k = t.src.length; t.h = k >= 2 ? Math.max(36, k * PIN) : 0; t.y = y; t.yc = y + (k >= 2 ? t.h / 2 : 10); y += (k >= 2 ? t.h : 20) + GAP; });
+  const gBottom = y - GAP;
+  // posiciones de las variables, repartidas a la misma altura
+  const span = Math.max(gBottom - TOP, (used.length - 1) * 54);
+  const vy = {}; used.forEach((v, i) => vy[v] = used.length === 1 ? (TOP + gBottom) / 2 : TOP + i * span / (used.length - 1));
+  const XV = 34, XB = 92, X1 = XB + 150;
+  const H0 = Math.max(gBottom, TOP + span);
+  let defs = '', wires = '', gates = '', top = '';
+  used.forEach(v => defs += `<marker id="ar${v}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col(v)}"/></marker>`);
+  defs += `<marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${C.ink}"/></marker>`;
+  const curve = (x0, y0, x1, y1) => { const dx = (x1 - x0) * .5; return `M${x0} ${y0}C${x0 + dx} ${y0} ${x1 - dx} ${y1} ${x1} ${y1}`; };
+  // conecta una variable a un punto de entrada (con burbuja si va negada)
+  const link = (v, neg, x1, y1) => {
+    const end = neg ? x1 - 9 : x1;
+    wires += `<path d="${curve(XB, vy[v], end, y1)}" stroke="${col(v)}" stroke-width="2.2" fill="none"${neg ? '' : ` marker-end="url(#ar${v})"`}/>`;
+    if (neg) gates += `<circle cx="${x1 - 4.5}" cy="${y1}" r="4.5" fill="${C.bg}" stroke="${col(v)}" stroke-width="2"/>`;
+  };
+  // variables
+  used.forEach(v => {
+    top += `<circle cx="${XV}" cy="${vy[v]}" r="15" fill="${col(v)}"/><text x="${XV}" y="${vy[v] + 5}" text-anchor="middle" font-weight="600" fill="#fff">${esc(N[v])}</text>`;
+    wires += `<path d="M${XV + 15} ${vy[v]}H${XB}" stroke="${col(v)}" stroke-width="2.2"/>`;
+    top += `<circle cx="${XB}" cy="${vy[v]}" r="3.5" fill="${col(v)}"/>`;
+  });
+  const t1 = cfg.g1, t2 = cfg.g2;
+  terms.forEach(t => {
+    const k = t.src.length;
+    if (k < 2) return;
+    t.src.forEach((s, i) => { const fy = (i + .5) / k; link(s.v, s.neg, X1 + inOff(t1, GW, fy) - 1, t.y + fy * t.h); });
+    gates += gate(t1, X1, t.y, GW, t.h, C.ink, C);
+    t.ox = X1 + GW + (hasBub(t1) ? 8 : 0);
+  });
+  const multi = N.some(n => n.length > 1);
+  const tTxt = t => t.L.map(l => litT(l.name, l.neg)).join(pos ? ' + ' : (multi ? '·' : ''));
+  const count = {}, add = (k, n = 1) => count[k] = (count[k] || 0) + n;
+  let outX, outY, expr, drawnNot = false;
+  if (K === 1 && terms[0].src.length === 1) {
+    // la salida es directamente un literal
+    const s = terms[0].src[0]; outY = vy[s.v]; outX = X1 + 40;
+    if (s.neg) { add(cfg.inv === 'not' ? 'NOT' : `${GNAME[cfg.inv]} como inversor`); drawnNot = true; gates += gate('not', X1 - 10, outY - 11, 24, 22, C.ink, C); wires += `<path d="M${XB} ${outY}H${X1 - 10}" stroke="${col(s.v)}" stroke-width="2.2"/>`; outX = X1 + 22 + 50; wires += `<path d="M${X1 + 22} ${outY}H${outX}" stroke="${C.ink}" stroke-width="2.2" marker-end="url(#arO)"/>`; }
+    else wires += `<path d="M${XB} ${outY}H${outX}" stroke="${col(s.v)}" stroke-width="2.2" marker-end="url(#ar${s.v})"/>`;
+    expr = tTxt(terms[0]);
+  } else if (K === 1 && !universal) {
+    outY = terms[0].yc; outX = terms[0].ox + 60;
+    wires += `<path d="M${terms[0].ox} ${outY}H${outX}" stroke="${C.ink}" stroke-width="2.2" marker-end="url(#arO)"/>`;
+    expr = tTxt(terms[0]);
+  } else {
+    const X2 = X1 + GW + 120;
+    const k2 = K === 1 ? 2 : K, h2 = Math.max(40, k2 * PIN);
+    const yc2 = (terms[0].yc + terms[K - 1].yc) / 2, top2 = yc2 - h2 / 2;
+    const conn = K === 1 ? [0, 0] : terms.map((_, j) => j);
+    conn.forEach((j, i) => {
+      const fy = (i + .5) / k2, py = top2 + fy * h2, t = terms[j], x1 = X2 + inOff(t2, GW, fy) - 1;
+      if (t.src.length >= 2) wires += `<path d="${curve(t.ox, t.yc, x1, py)}" stroke="${C.ink}" stroke-width="2.2" fill="none" marker-end="url(#arO)"/>`;
+      else link(t.src[0].v, t.src[0].neg, x1, py);
+    });
+    gates += gate(t2, X2, top2, GW, h2, C.ink, C);
+    outY = yc2; const ox = X2 + GW + (hasBub(t2) ? 8 : 0); outX = ox + 50;
+    wires += `<path d="M${ox} ${outY}H${outX}" stroke="${C.ink}" stroke-width="2.2" marker-end="url(#arO)"/>`;
+    add(K === 1 ? `${GNAME[t2]} como inversor` : `${GNAME[t2]} de ${K} entradas`);
+    if (kind === 'andor') expr = terms.map(tTxt).join(' + ');
+    else if (kind === 'orand') expr = terms.map(t => t.L.length > 1 && K > 1 ? '(' + tTxt(t) + ')' : tTxt(t)).join(multi ? '·' : '');
+    else expr = '(' + terms.map(t => t.L.length > 1 ? '(' + tTxt(t) + ")'" : litT(t.L[0].name, !t.L[0].neg)).join(kind === 'nand' ? '·' : ' + ') + ")'";
+  }
+  terms.forEach(t => { if (t.src.length >= 2) add(`${GNAME[t1]} de ${t.src.length} entradas`); });
+  const negVars = drawnNot ? new Set() : new Set(terms.flatMap(t => t.src.filter(s => s.neg).map(s => s.v)));
+  top += `<text x="${outX + 8}" y="${outY + 6}" font-weight="600" font-size="16" fill="${C.ink}">${esc(out)}</text>`;
+  const Wd = outX + 36, Hd = H0 + TOP + 4;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Wd}" height="${Hd}" viewBox="0 0 ${Wd} ${Hd}" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="14"><defs>${defs}</defs>${C.solid ? `<rect width="100%" height="100%" fill="${C.bg}"/>` : ''}${wires}${gates}${top}</svg>`;
+  const rank = k => k.includes('inversor') || k === 'NOT' ? 2 : k.startsWith(GNAME[t1] + ' de') && !(K > 1 && k === `${GNAME[t2]} de ${K} entradas`) ? 0 : 1;
+  const list = Object.entries(count).map(([k, n]) => ({ k, n })).sort((a, b) => rank(a.k) - rank(b.k));
+  return { svg, count: list, total: list.reduce((a, b) => a + b.n, 0), bub: negVars.size, invName: cfg.inv === 'not' ? 'NOT' : GNAME[cfg.inv], expr: `${out} = ${expr}`, note: '' };
+}
+// ===== Interfaz =====
+const PAL = ['#e4572e', '#1f4bff', '#17a35b', '#c026d3', '#f0a202', '#0891b2', '#db2777', '#65a30d', '#7c3aed', '#ea580c', '#0d9488', '#b91c1c'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const EXAMPLES = ["A'B + AC", "(A + B)(A' + C)", "A ^ B ^ C", "AB + A'C + BC", "!(A & B) | C'"];
+
+const S = { circ: 'andor', n: 4, vals: [], mode: 'sop', tab: 'tt', idx: true, not: 'ov', names: 'A B C D E G H I', out: 'F' };
+const load = () => { try { const o = JSON.parse(localStorage.getItem('kmap-v1') || 'null'); if (o && o.vals && o.vals.length === 1 << o.n) Object.assign(S, o); else return false; return true; } catch (e) { return false; } };
+const save = () => { try { localStorage.setItem('kmap-v1', JSON.stringify(S)); } catch (e) { } };
+
+function names() {
+  const def = 'ABCDEGHI'.split('');
+  const given = S.names.split(/[\s,;]+/).filter(Boolean);
+  const out = [];
+  for (let i = 0; i < S.n; i++) out.push(given[i] && /^[A-Za-z_][A-Za-z0-9_]*$/.test(given[i]) ? given[i] : def[i]);
+  return out;
+}
+const bits = (x, k) => k ? x.toString(2).padStart(k, '0') : '';
+function layout(n) { const m = Math.min(n, 4), rv = m >> 1, cv = m - rv, sv = n - m; return { m, rv, cv, sv, R: 1 << rv, C: 1 << cv, S: 1 << sv }; }
+const mAt = (L, s, r, c) => (gray(s) << L.m) | (gray(r) << L.cv) | gray(c);
+
+function sets() { const o = [], z = [], d = []; S.vals.forEach((v, i) => (v === 1 ? o : v === 2 ? d : z).push(i)); return { o, z, d }; }
+
+function lit(nm, neg) {
+  if (!neg) return esc(nm);
+  if (S.not === 'ov') return '<span class="ov">' + esc(nm) + '</span>';
+  if (S.not === 'ap') return esc(nm) + "'";
+  return '¬' + esc(nm);
+}
+const litT = (nm, neg) => neg ? (S.not === 'ng' ? '¬' + nm : nm + "'") : nm;
+
+// Devuelve [{neg,name}] de un implicante
+function lits(p, pos) {
+  const N = names(), out = [];
+  for (let i = 0; i < S.n; i++) {
+    const b = S.n - 1 - i;
+    if ((p.mask >> b) & 1) continue;
+    const v = (p.v >> b) & 1;
+    out.push({ name: N[i], neg: pos ? v === 1 : v === 0 });
+  }
+  return out;
+}
+
+let R = null; // resultado actual
+function solve() {
+  const { o, z, d } = sets();
+  const pos = S.mode === 'pos';
+  const r = minimize(S.n, pos ? z : o, d);
+  const multi = names().some(x => x.length > 1);
+  const groups = r.chosen.map((i, k) => ({ p: r.primes[i], ess: r.essential.includes(i), color: PAL[k % PAL.length] }));
+  let html, text;
+  if (!pos) {
+    if (!o.length) { html = '0'; text = '0'; }
+    else if (groups.some(g => g.p.mask === (1 << S.n) - 1)) { html = '1'; text = '1'; }
+    else {
+      const sep = multi ? '·' : '';
+      html = groups.map(g => `<span class="term" style="border-color:${g.color};background:color-mix(in srgb,${g.color} 12%,transparent)">${lits(g.p, false).map(l => lit(l.name, l.neg)).join(sep)}</span>`).join('<span class="op">+</span>');
+      text = groups.map(g => lits(g.p, false).map(l => litT(l.name, l.neg)).join(multi ? '·' : '')).join(' + ');
+    }
+  } else {
+    if (!z.length) { html = '1'; text = '1'; }
+    else if (groups.some(g => g.p.mask === (1 << S.n) - 1)) { html = '0'; text = '0'; }
+    else {
+      const wrap = groups.length > 1;
+      html = groups.map(g => { const L = lits(g.p, true), inner = L.map(l => lit(l.name, l.neg)).join('<span class="op">+</span>'); return `<span class="term" style="border-color:${g.color};background:color-mix(in srgb,${g.color} 12%,transparent)">${L.length > 1 && wrap ? '(' + inner + ')' : inner}</span>`; }).join('<span class="op">·</span>');
+      text = groups.map(g => { const L = lits(g.p, true), t = L.map(l => litT(l.name, l.neg)).join(' + '); return L.length > 1 && wrap ? '(' + t + ')' : t; }).join('');
+    }
+  }
+  R = { groups, html, text, exact: r.exact, nPrimes: r.primes.length, o, z, d };
+}
+
+function drawMaps() {
+  const L = layout(S.n), N = names();
+  const CS = S.n <= 4 ? 58 : 48, RH = 50, CH = 30;
+  const rowVars = N.slice(L.sv, L.sv + L.rv).join(''), colVars = N.slice(L.sv + L.rv).join('');
+  const W = RH + L.C * CS, H = CH + L.R * CS;
+  let out = '';
+  for (let s = 0; s < L.S; s++) {
+    let h = '';
+    if (L.sv) h += `<p class="sub-l">${esc(N.slice(0, L.sv).join(''))} = ${bits(gray(s), L.sv)}</p>`;
+    h += `<div class="kmap" style="width:${W}px;height:${H}px"><div class="corner" style="width:${RH}px;height:${CH}px"><span class="rv">${esc(rowVars)}</span><span class="cv">${esc(colVars)}</span></div>`;
+    for (let c = 0; c < L.C; c++) h += `<div class="h" style="left:${RH + c * CS}px;top:0;width:${CS}px;height:${CH}px">${bits(gray(c), L.cv)}</div>`;
+    for (let r = 0; r < L.R; r++) h += `<div class="h" style="left:0;top:${CH + r * CS}px;width:${RH - 6}px;height:${CS}px">${bits(gray(r), L.rv)}</div>`;
+    for (let r = 0; r < L.R; r++) for (let c = 0; c < L.C; c++) {
+      const m = mAt(L, s, r, c), v = S.vals[m];
+      h += `<button class="cell v${v}" data-m="${m}" style="left:${RH + c * CS}px;top:${CH + r * CS}px;width:${CS + 1}px;height:${CS + 1}px" aria-label="celda ${m}, valor ${v === 2 ? 'X' : v}">${S.idx ? `<span class="ix">${m}</span>` : ''}<b>${v === 2 ? 'X' : v}</b></button>`;
+    }
+    // lazos
+    R.groups.forEach((g, k) => {
+      const rows = new Set(), cols = new Set();
+      for (let r = 0; r < L.R; r++) for (let c = 0; c < L.C; c++) if (covers(g.p, mAt(L, s, r, c))) { rows.add(r); cols.add(c); }
+      if (!rows.size) return;
+      const ins = 4 + (k % 4) * 4;
+      const rr = runs([...rows].sort((a, b) => a - b), L.R), cc = runs([...cols].sort((a, b) => a - b), L.C);
+      for (const [r0, r1] of rr.r) for (const [c0, c1] of cc.r) {
+        const oT = rr.wrap && r0 === 0, oB = rr.wrap && r1 === L.R - 1, oL = cc.wrap && c0 === 0, oR = cc.wrap && c1 === L.C - 1;
+        const x0 = oL ? RH : RH + c0 * CS + ins, x1 = oR ? RH + L.C * CS + 1 : RH + (c1 + 1) * CS - ins + 1;
+        const y0 = oT ? CH : CH + r0 * CS + ins, y1 = oB ? CH + L.R * CS + 1 : CH + (r1 + 1) * CS - ins + 1;
+        const st = [`left:${x0}px`, `top:${y0}px`, `width:${x1 - x0}px`, `height:${y1 - y0}px`, `border-color:${g.color}`, `background:color-mix(in srgb,${g.color} 10%,transparent)`];
+        if (oT) st.push('border-top-style:none', 'border-top-left-radius:0', 'border-top-right-radius:0');
+        if (oB) st.push('border-bottom-style:none', 'border-bottom-left-radius:0', 'border-bottom-right-radius:0');
+        if (oL) st.push('border-left-style:none', 'border-top-left-radius:0', 'border-bottom-left-radius:0');
+        if (oR) st.push('border-right-style:none', 'border-top-right-radius:0', 'border-bottom-right-radius:0');
+        h += `<div class="grp" style="${st.join(';')}"></div>`;
+      }
+    });
+    out += `<div>${h}</div></div>`;
+  }
+  $('maps').innerHTML = out;
+}
+function runs(a, N) {
+  const r = [];
+  for (const i of a) { if (r.length && r[r.length - 1][1] === i - 1) r[r.length - 1][1] = i; else r.push([i, i]); }
+  return { r, wrap: r.length === 2 && r[0][0] === 0 && r[1][1] === N - 1 };
+}
+
+function drawResult() {
+  const out = esc(S.out.trim() || 'F'), pos = S.mode === 'pos';
+  $('resTitle').textContent = pos ? 'Función simplificada (producto de sumas)' : 'Función simplificada (suma de productos)';
+  $('res').innerHTML = `<span class="fn">${out}</span><span class="op">=</span>${R.html}`;
+  const nl = R.groups.reduce((s, g) => s + lits(g.p, pos).length, 0);
+  $('stats').innerHTML = `<span>${R.groups.length} ${pos ? 'sumas' : 'productos'}</span><span>${nl} literales</span><span>${R.nPrimes} implicantes primos</span>`;
+  $('warn').innerHTML = R.exact ? '' : '<p class="warn">Función muy grande: la cobertura se ha cortado por tiempo y puede no ser la mínima absoluta.</p>';
+  const N = names();
+  if (!R.groups.length) $('gt').innerHTML = `<tr><td class="hint">No hay ${pos ? 'ceros' : 'unos'} que agrupar: la función es constante.</td></tr>`;
+  else $('gt').innerHTML = `<thead><tr><th></th><th>Término</th><th>Patrón ${esc(N.join(''))}</th><th>Celdas</th><th></th></tr></thead><tbody>` + R.groups.map(g => {
+    const L = lits(g.p, pos);
+    const term = L.length ? L.map(l => lit(l.name, l.neg)).join(pos ? ' + ' : '') : (pos ? '0' : '1');
+    let pat = ''; for (let b = S.n - 1; b >= 0; b--) pat += (g.p.mask >> b) & 1 ? '-' : (g.p.v >> b) & 1;
+    const cells = []; for (let m = 0; m < 1 << S.n; m++) if (covers(g.p, m)) cells.push(m);
+    const cs = cells.length > 16 ? cells.slice(0, 16).join(', ') + ' … (' + cells.length + ')' : cells.join(', ');
+    return `<tr><td><span class="sw" style="background:${g.color}"></span></td><td style="font-size:17px">${term}</td><td class="mono">${pat}</td><td class="mono" style="font-size:13px">${cs}</td><td>${g.ess ? '<span class="tag">esencial</span>' : ''}</td></tr>`;
+  }).join('') + '</tbody>';
+  const d = R.d.length;
+  $('cSum').textContent = `${S.out || 'F'} = Σm(${R.o.join(', ')})${d ? ' + d(' + R.d.join(', ') + ')' : ''}`;
+  $('cProd').textContent = `${S.out || 'F'} = ΠM(${R.z.join(', ')})${d ? ' · D(' + R.d.join(', ') + ')' : ''}`;
+}
+
+function drawTT() {
+  const N = names();
+  let h = `<table><thead><tr><th>#</th>${N.map(x => `<th>${esc(x)}</th>`).join('')}<th class="sep">${esc(S.out || 'F')}</th></tr></thead><tbody>`;
+  for (let m = 0; m < 1 << S.n; m++) {
+    const v = S.vals[m];
+    h += `<tr><td class="i">${m}</td>${bits(m, S.n).split('').map(b => `<td>${b}</td>`).join('')}<td class="sep"><button class="fv v${v}" data-m="${m}">${v === 2 ? 'X' : v}</button></td></tr>`;
+  }
+  $('tt').innerHTML = h + '</tbody></table>';
+}
+
+function syncLists() {
+  const { o, z, d } = sets(), a = document.activeElement;
+  const set = (id, v) => { if ($(id) !== a) $(id).value = v; };
+  set('iMin', o.join(', ')); set('iMinD', d.join(', ')); set('iMax', z.join(', ')); set('iMaxD', d.join(', '));
+}
+
+function render(opts = {}) {
+  solve(); drawMaps(); drawResult();
+  if (!opts.keepTT) drawTT();
+  drawCircuit();
+  syncLists(); save();
+  document.querySelectorAll('#segN button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === S.n));
+  document.querySelectorAll('#segMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.mode));
+  document.querySelectorAll('#segNot button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.not));
+  $('bIdx').setAttribute('aria-pressed', S.idx);
+  document.querySelectorAll('#segCirc button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.circ));
+}
+
+function setN(n) {
+  S.n = n; S.vals = new Array(1 << n).fill(0);
+  if (S.tab === 'exp' && $('iExp').value.trim()) applyExp(true);
+  else if (S.tab === 'min') applyMin(true);
+  else if (S.tab === 'max') applyMax(true);
+  render();
+}
+function applyMin(silent) {
+  const max = 1 << S.n, a = parseList($('iMin').value, max), b = parseList($('iMinD').value, max);
+  const both = a.list.filter(x => b.list.includes(x)), bad = [...a.bad, ...b.bad];
+  $('eMin').textContent = bad.length ? `Ignorado (fuera de rango 0–${max - 1} o no válido): ${bad.join(', ')}` : both.length ? `En ambas listas (se toma como X): ${both.join(', ')}` : '';
+  S.vals = new Array(max).fill(0); a.list.forEach(m => S.vals[m] = 1); b.list.forEach(m => S.vals[m] = 2);
+  if (!silent) render();
+}
+function applyMax(silent) {
+  const max = 1 << S.n, a = parseList($('iMax').value, max), b = parseList($('iMaxD').value, max);
+  const bad = [...a.bad, ...b.bad];
+  $('eMax').textContent = bad.length ? `Ignorado (fuera de rango 0–${max - 1} o no válido): ${bad.join(', ')}` : '';
+  S.vals = new Array(max).fill(1); a.list.forEach(m => S.vals[m] = 0); b.list.forEach(m => S.vals[m] = 2);
+  if (!silent) render();
+}
+function applyExp(silent) {
+  const src = $('iExp').value;
+  if (!src.trim()) { $('eExp').textContent = ''; return; }
+  try {
+    const f = parseExpr(src, names());
+    const v = [];
+    for (let m = 0; m < 1 << S.n; m++) { const x = []; for (let i = 0; i < S.n; i++) x.push((m >> (S.n - 1 - i)) & 1); v.push(f(x)); }
+    S.vals = v; $('eExp').textContent = '';
+    if (!silent) render();
+  } catch (e) { $('eExp').textContent = e.message; }
+}
+
+function setTab(t) {
+  S.tab = t;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
+  document.querySelectorAll('[data-p]').forEach(p => p.hidden = p.dataset.p !== t);
+  save();
+}
+function example() {
+  S.n = 4; S.mode = 'sop'; S.vals = new Array(16).fill(0);
+  [0, 1, 2, 5, 8, 9, 10].forEach(m => S.vals[m] = 1); [7, 13].forEach(m => S.vals[m] = 2);
+  render();
+}
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 1400); }
+
+// ----- arranque -----
+$('segN').innerHTML = [2, 3, 4, 5, 6, 7, 8].map(n => `<button data-v="${n}" aria-pressed="false">${n}</button>`).join('');
+$('exChips').innerHTML = EXAMPLES.map(e => `<button class="chip" data-e="${esc(e)}">${esc(e)}</button>`).join('');
+const loaded = load();
+$('iNames').value = S.names; $('iOut').value = S.out;
+setTab(S.tab);
+if (!loaded) example(); else render();
+
+$('segN').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setN(+b.dataset.v); });
+$('segMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.mode = b.dataset.v; const pair = { andor: 'orand', orand: 'andor', nand: 'nor', nor: 'nand' }; if (CIRC[S.circ].sol !== S.mode) S.circ = pair[S.circ]; render({ keepTT: true }); } });
+$('segCirc').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.circ = b.dataset.v; render({ keepTT: true }); } });
+$('bSvg').addEventListener('click', async () => { const c = buildCircuit(S.circ, { bg: '#ffffff', ink: '#11141a', wire: '#11141a', mut: '#5b6270', solid: true }); if (!c.svg) { toast('No hay circuito que copiar'); return; } try { await navigator.clipboard.writeText(c.svg); toast('SVG copiado: pégalo en un archivo .svg o en Draw.io'); } catch (e) { toast('No se pudo copiar'); } });
+$('segNot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.not = b.dataset.v; render({ keepTT: true }); } });
+$('bIdx').addEventListener('click', () => { S.idx = !S.idx; render({ keepTT: true }); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.t); });
+const cyc = m => { S.vals[m] = (S.vals[m] + 1) % 3; };
+$('maps').addEventListener('click', e => { const b = e.target.closest('.cell'); if (b) { cyc(+b.dataset.m); render(); } });
+$('tt').addEventListener('click', e => {
+  const b = e.target.closest('.fv'); if (!b) return;
+  const m = +b.dataset.m; cyc(m); b.className = 'fv v' + S.vals[m]; b.textContent = S.vals[m] === 2 ? 'X' : S.vals[m];
+  render({ keepTT: true });
+});
+document.querySelectorAll('[data-fill]').forEach(b => b.addEventListener('click', () => {
+  const f = b.dataset.fill; S.vals = f === 'inv' ? S.vals.map(v => v === 2 ? 2 : 1 - v) : S.vals.map(() => +f); render();
+}));
+['iMin', 'iMinD'].forEach(id => $(id).addEventListener('input', () => applyMin()));
+['iMax', 'iMaxD'].forEach(id => $(id).addEventListener('input', () => applyMax()));
+$('iExp').addEventListener('input', () => applyExp());
+$('exChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { $('iExp').value = b.dataset.e; applyExp(); } });
+$('iNames').addEventListener('input', () => { S.names = $('iNames').value; if (S.tab === 'exp') applyExp(true); render(); });
+$('iOut').addEventListener('input', () => { S.out = $('iOut').value; render(); });
+$('bEx').addEventListener('click', () => { setTab('tt'); example(); toast('Ejemplo: Σm(0,1,2,5,8,9,10) + d(7,13)'); });
+$('bClr').addEventListener('click', () => { S.vals = new Array(1 << S.n).fill(0); $('iExp').value = ''; render(); });
+$('bCopy').addEventListener('click', async () => {
+  const t = `${S.out || 'F'} = ${R.text}`;
+  try { await navigator.clipboard.writeText(t); toast('Copiado: ' + t); } catch (e) { toast('No se pudo copiar'); }
+});
+
+function drawCircuit() {
+  const c = buildCircuit(S.circ, { bg: 'var(--cell)', ink: 'var(--ink)', wire: 'var(--ink)', mut: 'var(--mut)' });
+  $('circ').innerHTML = c.svg || `<p class="hint" style="margin:0">${esc(c.note)}</p>`;
+  $('cExpr').textContent = c.expr;
+  const pl = (n, s, p) => n + ' ' + (n === 1 ? s : p);
+  let chips = c.count.map(x => `<span class="chip">${x.n} × ${esc(x.k)}</span>`).join('');
+  if (c.total) chips += `<span class="chip" style="font-weight:600">${pl(c.total, 'puerta dibujada', 'puertas dibujadas')}</span>`;
+  if (c.bub) chips += `<span class="chip">+ ${pl(c.bub, 'inversor', 'inversores')} (burbujas ○)</span>`;
+  $('cCount').innerHTML = chips;
+  $('cBub').textContent = c.bub ? `Las burbujas no son puertas dibujadas, pero en un circuito real cada variable negada necesita un inversor (${c.invName}${c.invName === 'NOT' ? '' : ' con las entradas unidas'}). En total: ${pl(c.total + c.bub, 'puerta', 'puertas')}.` : '';
+  const k = CIRC[S.circ];
+  $('cHint').textContent = S.circ === 'nand' ? 'Se obtiene de la suma de productos aplicando De Morgan: cada AND y el OR final pasan a ser NAND; los literales sueltos entran negados.'
+    : S.circ === 'nor' ? 'Se obtiene del producto de sumas aplicando De Morgan: cada OR y el AND final pasan a ser NOR; los literales sueltos entran negados.'
+    : `Implementación en dos niveles a partir de ${k.sol === 'sop' ? 'la suma de productos' : 'el producto de sumas'}. Cada variable tiene su color; una burbuja ○ en una entrada significa que esa variable entra negada.`;
+}
+}</script>
+</body></html>
